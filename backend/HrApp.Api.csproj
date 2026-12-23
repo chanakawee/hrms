@@ -13,7 +13,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Folder Include="Endpoints\" />
     <Folder Include="Agent\" />
     <Folder Include="Llm\" />
   </ItemGroup>
