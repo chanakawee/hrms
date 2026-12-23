@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="../tests/HrApp.Tests/HrApp.Tests.csproj" />
+  <Project Path="HrApp.Api.csproj" />
+</Solution>
