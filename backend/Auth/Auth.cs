@@ -1,7 +1,38 @@
 ﻿using HrApp.Api.Data;
+using static HrApp.Api.Auth.TokenService;
 
 namespace HrApp.Api.Auth
 {
+
+    public static class AuthEndPoints
+    {
+        public static void MapAuth(this WebApplication app)
+        {
+            var group = app.MapGroup("/api/auth");
+            group.MapPost("/login", async (LoginRequest req, HrDbContext db, TokenService tokens,
+                IPasswordHasher<Employee> hasher) =>
+            {
+                var email = (req.Email ?? "").Trim().ToLowerInvariant();
+                var user = await db.Employees.Include(e => e.Department).FirstOrDefaultAsync(e => e.Email == email);
+
+                if (user is null || !user.IsActive ||
+                hasher.VerifyHashedPassword(user, user.PasswordHash, req.Password ?? "") == PasswordVerificationResult.Failed)
+                    return Results.Json(new { error = "Invalid email or password." }, statusCode: 401);
+
+                var (token, expires) = tokens.Create(user, user.Department?.Name ?? "");
+                return Results.Ok(new LoginResponse(token, expires, UserDto.Of(user)));
+            }).AllowAnonymous();
+
+            group.MapGet("/me", async (ClaimsPrincipal principle, HrDbContext db) =>
+            {
+                var id = CurrentUser.From(principle).Id;
+                var e = await db.Employees.Include(x => x.Department).FirstOrDefaultAsync(x => x.Id == id);
+                return e is null ? Results.Unauthorized() : Results.Ok(UserDto.Of(e));
+            });
+        }
+    }
+
+
     public class JwtOptions
     {
         public string Key { get; set; } = "";
@@ -54,34 +85,8 @@ namespace HrApp.Api.Auth
 
         public record LoginRequest(string? Email, string? Password);
         public record LoginResponse(string Token, DateTime ExpireAt, UserDto User);
-
-
-        public static class AuthEndPoints
-        {
-            public static void MapAuth(this WebApplication app)
-            {
-                var group = app.MapGroup("/api/auth");
-                group.MapPost("/login", async (LoginRequest req, HrDbContext db, TokenService tokens,
-                    IPasswordHasher<Employee> hasher) =>
-                {
-                    var email = (req.Email ?? "").Trim().ToLowerInvariant();
-                    var user = await db.Employees.Include(e => e.Department).FirstOrDefaultAsync(e => e.Email == email);
-
-                    if (user is null || !user.IsActive ||
-                    hasher.VerifyHashedPassword(user, user.PasswordHash, req.Password ?? "") == PasswordVerificationResult.Failed)
-                        return Results.Json(new { error = "Invalid email or password." }, statusCode: 401);
-
-                    var (token, expires) = tokens.Create(user, user.Department?.Name ?? "");
-                    return Results.Ok(new LoginResponse(token, expires, UserDto.Of(user)));
-                }).AllowAnonymous();
-
-                group.MapGet("/me", async (ClaimsPrincipal principle, HrDbContext db) =>
-                {
-                    var id = CurrentUser.From(principle).Id;
-                    var e = await db.Employees.Include(x => x.Department).FirstOrDefaultAsync(x => x.Id == id);
-                    return e is null ? Results.Unauthorized() : Results.Ok(UserDto.Of(e));
-                });
-            }
-        }
+        
     }
+
+    
 }

@@ -12,11 +12,6 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="11.0.1" />
   </ItemGroup>
 
-  <ItemGroup>
-    <Folder Include="Agent\" />
-    <Folder Include="Llm\" />
-  </ItemGroup>
-
 	<ItemGroup>
 		<Using Include="System.Security.Claims" />
 		<Using Include="System.Text" />
