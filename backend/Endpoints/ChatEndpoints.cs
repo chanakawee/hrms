@@ -1,4 +1,5 @@
 ﻿using HrApp.Api.Agent;
+using HrApp.Api.Llm;
 using static HrApp.Api.Auth.TokenService;
 
 namespace HrApp.Api.Endpoints
@@ -8,14 +9,25 @@ namespace HrApp.Api.Endpoints
     {
         public static void MapChat(this WebApplication app)
         {
-            app.MapPost("/api/chat", async (ChatRequest req, ClaimsPrincipal principal, ChatService chat, CancellationToken ct) =>
+            app.MapPost("/api/chat", async (ChatRequest req, ClaimsPrincipal principal, ChatService chat, LlmInfo llm, CancellationToken ct) =>
             {
                 if (string.IsNullOrWhiteSpace(req.Message) || req.Message.Length > 2000)
                     return Results.BadRequest(new { error = "Message must be 1 to 2000 characters." });
 
                 var user = CurrentUser.From(principal);
-                var answer = await chat.AskAsync(user, req.Message, ct);
-                return Results.Ok(new { answer });
+                try
+                {
+                    var answer = await chat.AskAsync(user, req.Message, ct);
+                    return Results.Ok(new { answer, provider =  llm.Provider});
+                }
+                catch (HttpRequestException ex) // provider error: bad key, retired model, rate limit
+                {
+                    return Results.Json(new { error = "The AI provider failed. " + ex.Message }, statusCode: 502);
+                }
+                catch(TaskCanceledException) when (!ct.IsCancellationRequested) // 60 seconds timeout
+                {
+                    return Results.Json(new {error = "The AI provider took long to answer. "}, statusCode: 504);
+                }
             });
         }
     }

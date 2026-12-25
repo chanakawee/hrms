@@ -40,7 +40,7 @@ s.AddAuthorization(o=>o.FallbackPolicy = new Microsoft.AspNetCore.Authorization.
 .Build());
 
 // The assistant: a demo model and one call per question
-s.AddSingleton<ILlmClient, DemoLlmClient>();  // TODO swaps this line for a real model
+builder.AddLlm();   // Demo, Nvidia, Groq or Gemini, chosen in appsettings.json
 s.AddSingleton<ChatService>();
 
 

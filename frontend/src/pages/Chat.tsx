@@ -6,6 +6,7 @@ interface Msg {
     id: number;
     from: 'user' | 'bot' | 'error';
     text: string;
+    provider?: string
 }
 
 export default function Chat() {
@@ -16,7 +17,7 @@ export default function Chat() {
     const nextId = useRef(1);
 
 
-   
+
     const add = (from: Msg['from'], text: string) => {
         const id = nextId.current++;
         setMessage((list) => [...list, { id, from, text }]);
@@ -35,12 +36,28 @@ export default function Chat() {
         add('user', text);
         const replyId = add('bot', 'Thinking...');
         setBusy(true);
+
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 90_000); // longer than the server default 60s
         try {
-            const res = await api<{ answer: string }>('/chat', { method: 'POST', json: { message: text } });
-            replace(replyId, { text: res.answer || '(No answer)' });
+            const res = await api<{
+                answer: string;
+                provider: string
+            }>
+                ('/chat', {
+                    method: 'POST',
+                    json: { message: text },
+                    signal: controller.signal
+                });
+            replace(replyId, { text: res.answer || '(No answer)', provider: res.provider });
         } catch (err) {
-            replace(replyId, { from: 'error', text: (err as Error).message });
+            const aborted = (err as Error).name === 'AbortError';
+            replace(replyId, {
+                from: 'error', text: aborted ? 'The assistant took too long. Please try again.' :
+                    (err as Error).message
+            });
         } finally {
+            clearTimeout(timer);
             setBusy(false);
         }
 
@@ -55,13 +72,16 @@ export default function Chat() {
 
             <div className="log" aria-live="polite">
                 {messages.map((m) => (
-                    <div key={m.id} className={`bubble ${m.from}`}>{m.text}</div>   // plain text, never HTML
+                    <div key={m.id} className={`bubble ${m.from}`}>
+                        {m.text}
+                        {m.provider && <small className="source">Answered by {m.provider}</small>}
+                    </div>  // plain text, never HTML
                 ))}
             </div>
 
             <form onSubmit={ask}>
-                <input value={input} onChange={(e) => setInput(e.target.value)} 
-                placeholder="Ask a question..." maxLength={2000} disabled={busy} />
+                <input value={input} onChange={(e) => setInput(e.target.value)}
+                    placeholder="Ask a question..." maxLength={2000} disabled={busy} />
                 <button disabled={busy || !input.trim()}>Send</button>
             </form>
         </main>
