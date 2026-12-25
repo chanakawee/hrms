@@ -109,3 +109,20 @@ code {
   padding: 4px 8px;
   background: var(--code-bg);
 }
+
+body { margin: 0; font-family: system-ui, sans-serif; background: #f3f0ea; color: #1f1a17; }
+.card { max-width: 400px; margin: 10vh auto; padding: 24px; background: #fff; border: 1px solid #e8e2d8; border-radius: 16px; display: flex; flex-direction: column; gap: 12px; }
+input, button { font: inherit; padding: 10px 12px; border-radius: 10px; border: 1px solid #d9d2c6; }
+button { cursor: pointer; background: #d98a3d; border-color: #d98a3d; color: #2a1a08; font-weight: 600; }
+button:disabled { opacity: 0.5; cursor: default; }
+.error-text { color: #a33b3b; margin: 0; }
+.chat-page { max-width: 680px; margin: 0 auto; padding: 16px; }
+.chat-page header { display: flex; align-items: center; gap: 12px; }
+.chat-page header h1 { flex: 1; font-size: 22px; }
+.log { height: 420px; overflow-y: auto; margin-top: 12px; padding: 16px; background: #fff; border: 1px solid #e8e2d8; border-radius: 16px; display: flex; flex-direction: column; gap: 10px; }
+.bubble { max-width: 85%; padding: 8px 12px; border-radius: 14px; white-space: pre-wrap; }
+.bubble.user { align-self: flex-end; background: #d98a3d; color: #2a1a08; }
+.bubble.bot { align-self: flex-start; background: #f3f0ea; }
+.bubble.error { align-self: flex-start; background: #f6d9d9; color: #a33b3b; }
+.chat-page form { display: flex; gap: 8px; margin-top: 12px; }
+.chat-page form input { flex: 1; }

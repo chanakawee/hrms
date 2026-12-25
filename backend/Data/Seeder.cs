@@ -2,7 +2,7 @@
 {
     public static class Seeder
     {
-        public const string DemoPassword = "123";
+        public const string DemoPassword = "123"; //TODO- change to Passw0rd!
 
         public static async Task SeedAsync(HrDbContext db, IPasswordHasher<Employee> hasher)
         {
@@ -21,7 +21,7 @@
 
             var hr = Make("Harain HR", "hr@demo.test", UserRole.Hr, "HR Director", hrDept);
             var dilManager = Make("Dilani Manager", "dilini@demo.test", UserRole.Manager, "Engineering Manager", eng, hr);
-            var employee = Make("chanaka Employee", "chanaka@demo.test", UserRole.Employee, "Developer", eng, dilManager);
+            var employee = Make("Chanaka Employee", "chanaka@demo.test", UserRole.Employee, "Developer", eng, dilManager);
             db.Employees.AddRange(hr, dilManager, employee);
 
             db.Holidays.AddRange(
