@@ -1,0 +1,101 @@
+﻿using HrApp.Api.Data;
+using HrApp.Api.Services;
+using System.Text.Json;
+using static HrApp.Api.Auth.TokenService;
+
+namespace HrApp.Api.Agent
+{
+    public interface ITool
+    {
+        ToolDefinition Definition { get; }
+        Task<string> ExecuteAsync(string argsJson, CurrentUser user, CancellationToken ct);
+    }
+
+    public static class ToolArgs
+    {
+        private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+        public const string EmptySchema = """{"type":"object","properties":{}}""";
+        public const string DateRangeSchema = """{"type":"object","properties":{"from":{"type":"string","format":"date"},"to":{"type":"string","format":"date"}},"required":["from","to"]}""";
+
+        public static T Parse<T>(string json) =>
+            JsonSerializer.Deserialize<T>(json, Json) ?? throw new ArgumentException("Invalid tool arguments");
+    }
+
+    public class ToolRegistry(IEnumerable<ITool> tools)
+    {
+        private readonly Dictionary<string, ITool> __byName = tools.ToDictionary(t => t.Definition.Name);
+        public IReadOnlyList<ToolDefinition> Definitions => __byName.Values.Select(t => t.Definition).ToList();
+        public ITool? Find(string name) => __byName.GetValueOrDefault(name);
+    }
+
+    public class GetLeaveBalanceTool(HrDbContext db) : ITool
+    {
+        public ToolDefinition Definition => new("get_leave_balance",
+            "Get the signed-in employee's remaining leave days for each leave type.", ToolArgs.EmptySchema);
+
+        public async Task<string> ExecuteAsync(string argsJson, CurrentUser user, CancellationToken ct)
+        {
+            var rows = await db.LeaveBalances.Where(b => b.EmployeeId == user.Id)
+                .Select(b => new { b.LeaveType, b.RemainingDays }).ToListAsync(ct);
+            return JsonSerializer.Serialize(rows);
+        }
+    }
+
+    public class GetHolidaysTool(HrDbContext db) : ITool
+    {
+        private record Args(DateOnly from, DateOnly to);
+        public ToolDefinition Definition => new("get_holidays",
+            "List public holidays between to days(yyyy-MM-dd). Weekends are not listed.", ToolArgs.DateRangeSchema);
+
+        public async Task<string> ExecuteAsync(string argsJson, CurrentUser user, CancellationToken ct)
+        {
+            var a = ToolArgs.Parse<Args>(argsJson);
+            var rows = (await db.Holidays.Where(h => h.Date >= a.from && h.Date <= a.to).OrderBy(h => h.Date).ToListAsync(ct)).
+                Select(h => $"{h.Date:yyyy-MM-dd} {h.Name}").ToList();
+            return rows.Count == 0 ? "No public holidays in that range" : string.Join("\n", rows);
+        }
+    }
+
+    public class CalculateLeaveDaysTool(LeaveService leaveService, HrDbContext db) : ITool
+    {
+        private record Args(DateOnly From, DateOnly To);
+        public ToolDefinition Definition => new("calculate_leave_days",
+            "Count the leave days between two dates (yyyy-MM-dd). Weekends and public holidays are not counted. Always" +
+            " use this instead of counting days yourself.", ToolArgs.DateRangeSchema);
+
+        public async Task<string> ExecuteAsync(string argsJson, CurrentUser user, CancellationToken ct)
+        {
+            var a= ToolArgs.Parse<Args>(argsJson);
+            var days = await leaveService.CountWorkingDaysAsync(a.From, a.To, ct);
+            var holidays = (await db.Holidays.Where(h => h.Date >= a.From && h.Date <= a.To).ToListAsync(ct))
+                .Select(h => $"{h.Date:yyyy-MM-dd} {h.Name}").ToList();
+
+            return $"{days} working days from {a.From:yyyy-MM-dd} to {a.To:yyyy-MM-dd}. " +
+               "Weekends and public holidays are not counted. " +
+               (holidays.Count == 0 ? "No public holidays in range." : "Holidays in range: " + string.Join(", ", holidays) + ".");
+
+        }
+    }
+
+    public class GetMyLeaveRequestsTool(LeaveService leave) : ITool
+    {
+        public ToolDefinition Definition => new("get_my_leave_requests",
+            "List the signed-in employee's own leave requests with their status", ToolArgs.EmptySchema);
+
+        public async Task<string> ExecuteAsync(string argsJson, CurrentUser user, CancellationToken ct)
+        {
+            var rows = (await leave.Mine(user).OrderByDescending(r => r.From).Take(20).ToListAsync(ct))
+                .Select(r => new
+                {
+                    r.Id,
+                    r.LeaveType,
+                    From = r.From.ToString("yyyy-MM-dd"),
+                    To = r.To.ToString("yyyy-MM-dd"),
+                    r.Days,
+                    Status = r.Status.ToString()
+                }).ToList();
+            return rows.Count == 0? "No leave requests.": JsonSerializer.Serialize(rows);
+        }
+    }
+}
