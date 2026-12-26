@@ -38,9 +38,11 @@ namespace HrApp.Tests
         [Fact]
         public async Task Reads_a_text_answer()
         {
-            var client = Client(new StubHandler(() => Json("""{" choices":[{"message":{"content":"Hello!"}}]}""")));
+            var client = Client(new StubHandler(() => Json("""{"choices":[{"message":{"content":"Hello!"}}]}""")));
+
             var reply = await client.CompleteAsync(Hello, [], default);
-            Assert.Equal("Hello", reply.Text);
+
+            Assert.Equal("Hello!", reply.Text);
             Assert.Empty(reply.ToolCalls);
         }
 

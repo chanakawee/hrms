@@ -63,9 +63,10 @@ app.MapAuth();
 app.MapLeave();
 app.MapChat();
 
+app.MapGet("/", () => "Hello World!");
 app.MapFallback("/api/{**rest}", () => Results.NotFound(new { error = "Not found." })).AllowAnonymous();
 app.MapFallbackToFile("index.html").AllowAnonymous();
 
-app.MapGet("/", () => "Hello World!");
+
 
 app.Run();

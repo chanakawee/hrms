@@ -29,7 +29,7 @@ namespace HrApp.Api.Llm
             var body = new JsonObject
             {
                 ["model"] = model,
-                ["temerature"] = 0.2,
+                ["temperature"] = 0.2,
                 ["messages"] = new JsonArray(messages.Select(ToJson).ToArray())
             };
             if (tools.Count > 0)
