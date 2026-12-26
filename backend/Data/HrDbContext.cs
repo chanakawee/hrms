@@ -6,6 +6,11 @@
         public DbSet<Employee> Employees => Set<Employee>();
         public DbSet<Holiday> Holidays => Set<Holiday>();
 
+        public DbSet<LeaveBalance> LeaveBalances => Set<LeaveBalance>();
+        public DbSet<LeaveRequest> LeaveRequests => Set<LeaveRequest>();
+
+
+
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             modelBuilder.Entity<Employee>(e =>
@@ -22,7 +27,21 @@
             {
                 e.Property(x => x.Name).HasMaxLength(100);
                 e.HasIndex(x => x.Date).IsUnique();
+            });
 
+            modelBuilder.Entity<LeaveBalance>(e =>
+            {
+                e.Property(x => x.LeaveType).HasMaxLength(20);
+                e.Property(x => x.RemainingDays).HasPrecision(5, 1);
+                e.HasIndex(x => new { x.EmployeeId, x.LeaveType }).IsUnique();
+            });
+
+            modelBuilder.Entity<LeaveRequest>(e =>
+            {
+                e.Property(x => x.LeaveType).HasMaxLength(20);
+                e.Property(x => x.Reason).HasMaxLength(500);
+                e.Property(x => x.DecisionComment).HasMaxLength(500);
+                e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
             });
         }
     }

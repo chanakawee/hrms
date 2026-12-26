@@ -30,4 +30,31 @@
         public DateOnly Date { get; set; }
         public string Name { get; set; } = "";
     }
+
+    public enum RequestStatus { Pending, Approved, Rejected, Cancelled }
+
+    public class LeaveBalance
+    {
+        public int Id { get; set; }
+        public int EmployeeId { get; set; }
+        public Employee? Employee { get; set; }
+        public string LeaveType { get; set; } = ""; //Annual, Sick, Casual
+        public decimal RemainingDays { get; set; }
+    }
+
+    public class LeaveRequest
+    {
+        public int Id { get; set; }
+        public int EmployeeId { get; set; }
+        public Employee? Employee { get; set; }
+        public string LeaveType { get; set; } = "";
+        public DateOnly From { get; set; }
+        public DateOnly To { get; set; }
+        public int Days { get; set; }
+        public string Reason { get; set; } = "";
+        public RequestStatus Status { get; set; } = RequestStatus.Pending;
+        public int? DecidedById { get; set; }
+        public int? DecisionComment { get; set; }
+        public DateTime CreatedAt { get; set; }
+    }
 }
