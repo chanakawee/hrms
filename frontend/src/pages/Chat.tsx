@@ -6,7 +6,8 @@ interface Msg {
     id: number;
     from: 'user' | 'bot' | 'error';
     text: string;
-    provider?: string
+    provider?: string,
+    tools?: string[]
 }
 
 export default function Chat() {
@@ -42,14 +43,15 @@ export default function Chat() {
         try {
             const res = await api<{
                 answer: string;
-                provider: string
+                provider: string,
+                tools: string[]
             }>
                 ('/chat', {
                     method: 'POST',
                     json: { message: text },
                     signal: controller.signal
                 });
-            replace(replyId, { text: res.answer || '(No answer)', provider: res.provider });
+            replace(replyId, { text: res.answer || '(No answer)', provider: res.provider, tools: res.tools });
         } catch (err) {
             const aborted = (err as Error).name === 'AbortError';
             replace(replyId, {
@@ -74,7 +76,10 @@ export default function Chat() {
                 {messages.map((m) => (
                     <div key={m.id} className={`bubble ${m.from}`}>
                         {m.text}
-                        {m.provider && <small className="source">Answered by {m.provider}</small>}
+                        {m.provider &&
+                            <small className="source">
+                                Answered by {m.provider}{m.tools && m.tools.length > 0 ? ` · used ${m.tools.join(', ')}` : ''}
+                            </small>}
                     </div>  // plain text, never HTML
                 ))}
             </div>
