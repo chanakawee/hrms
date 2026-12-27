@@ -1,0 +1,58 @@
+﻿using HrApp.Api.Agent;
+using HrApp.Api.Auth;
+using HrApp.Api.Data;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.Tokens;
+using static HrApp.Api.Auth.TokenService;
+
+
+namespace HrApp.Tests
+{
+    public class FakeLlmClient(params LlmResponse[] script) : ILlmClient
+    {
+        private readonly Queue<LlmResponse> _script = new(script);
+        public Task<LlmResponse> CompleteAsync(IReadOnlyList<ChatMessage> messages,
+            IReadOnlyList<ToolDefinition> tools,
+            CancellationToken ct) =>
+            Task.FromResult(_script.Dequeue());
+    }
+
+    // A model that asks for a tool every single time, to prove the loop stops.
+    public class AlwaysAsksForToolLlm : ILlmClient
+    {
+        public int Calls { get; private set; }
+        public Task<LlmResponse> CompleteAsync(IReadOnlyList<ChatMessage> messages,
+            IReadOnlyList<ToolDefinition> tools, CancellationToken ct)
+        {
+            Calls++;
+            return Task.FromResult(new LlmResponse(null, [new ToolCall("c" + Calls, "t", "{}")]));
+        }
+    }
+
+    public class FixedTool(string name, string result, bool throws = false) : ITool
+    {
+        public int Calls { get; private set; }
+        public ToolDefinition Definition => new(name, "Test Tool", ToolArgs.EmptySchema);
+
+        public Task<string> ExecuteAsync(string argsJson, CurrentUser user, CancellationToken ct)
+        {
+            Calls++;
+            if (throws) throw new InvalidOperationException("boom");
+            return Task.FromResult(result);
+        }
+
+    }
+
+    public static class TestDb
+    {
+        public static async Task<HrDbContext> CreateAsync()
+        {
+            var options = new DbContextOptionsBuilder<HrDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
+            var db = new HrDbContext(options);
+            await Seeder.SeedAsync(db, new PasswordHasher<Employee>());
+            return db;
+
+        }
+    }
+}

@@ -3,6 +3,7 @@ using HrApp.Api.Auth;
 using HrApp.Api.Data;
 using HrApp.Api.Endpoints;
 using HrApp.Api.Llm;
+using HrApp.Api.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 var s = builder.Services;
@@ -41,7 +42,17 @@ s.AddAuthorization(o=>o.FallbackPolicy = new Microsoft.AspNetCore.Authorization.
 
 // The assistant: a demo model and one call per question
 builder.AddLlm();   // Demo, Nvidia, Groq or Gemini, chosen in appsettings.json
-s.AddSingleton<ChatService>();
+
+s.AddScoped<LeaveService>();
+
+// Tools: everything that touches the database is scoped (one instance per request)
+s.AddScoped<ITool, GetLeaveBalanceTool>();
+s.AddScoped<ITool, GetHolidaysTool>();
+s.AddScoped<ITool, CalculateLeaveDaysTool>();
+s.AddScoped<ITool, GetMyLeaveRequestsTool>();
+s.AddScoped<ToolRegistry>();
+s.AddScoped<AgentLoop>();
+s.AddScoped<ChatService>();
 
 
 var app = builder.Build();

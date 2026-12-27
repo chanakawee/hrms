@@ -17,16 +17,21 @@ namespace HrApp.Api.Endpoints
                 var user = CurrentUser.From(principal);
                 try
                 {
-                    var answer = await chat.AskAsync(user, req.Message, ct);
-                    return Results.Ok(new { answer, provider =  llm.Provider});
+                    var result = await chat.AskAsync(user, req.Message, ct);
+                    return Results.Ok(new
+                    {
+                        answer = result.Answer,
+                        provider = llm.Provider,
+                        tools = result.ToolsUsed.Distinct()
+                    });
                 }
                 catch (HttpRequestException ex) // provider error: bad key, retired model, rate limit
                 {
                     return Results.Json(new { error = "The AI provider failed. " + ex.Message }, statusCode: 502);
                 }
-                catch(TaskCanceledException) when (!ct.IsCancellationRequested) // 60 seconds timeout
+                catch (TaskCanceledException) when (!ct.IsCancellationRequested) // 60 seconds timeout
                 {
-                    return Results.Json(new {error = "The AI provider took long to answer. "}, statusCode: 504);
+                    return Results.Json(new { error = "The AI provider took long to answer. " }, statusCode: 504);
                 }
             });
         }
