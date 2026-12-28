@@ -1,23 +1,33 @@
 ﻿using HrApp.Api.Agent;
 using HrApp.Api.Llm;
+using System.Text.RegularExpressions;
 using static HrApp.Api.Auth.TokenService;
 
 namespace HrApp.Api.Endpoints
 {
-    public record ChatRequest(string? Message);
+    public record ChatRequest(string? SessionId, string? Message);
     public static class ChatEndpoints
     {
         public static void MapChat(this WebApplication app)
         {
-            app.MapPost("/api/chat", async (ChatRequest req, ClaimsPrincipal principal, ChatService chat, LlmInfo llm, CancellationToken ct) =>
+            app.MapPost("/api/chat", async (ChatRequest req, ClaimsPrincipal principal, 
+                ISessionStore sessions, ContextBuilder context, AgentLoop loop, LlmInfo llm, CancellationToken ct) =>
             {
+                var user = CurrentUser.From(principal);
+
+                if (!Regex.IsMatch(req.SessionId ?? "", "^[a-zA-Z0-9-]{1,50}$"))
+                    return Results.BadRequest(new { error = "Bad session id." });
+
                 if (string.IsNullOrWhiteSpace(req.Message) || req.Message.Length > 2000)
                     return Results.BadRequest(new { error = "Message must be 1 to 2000 characters." });
 
-                var user = CurrentUser.From(principal);
+                var sessionId = $"{user.Id}-{req.SessionId}"; // a session belong to one user
+                var history = await sessions.LoadAsync(sessionId);
+                var messages = context.Build(history, user, req.Message);
+                await sessions.AppendAsync(sessionId, messages[^1]); // save the question, the loop will save the rest
                 try
                 {
-                    var result = await chat.AskAsync(user, req.Message, ct);
+                    var result = await loop.RunAsync(messages,user, sessionId, ct);
                     return Results.Ok(new
                     {
                         answer = result.Answer,

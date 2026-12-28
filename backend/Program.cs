@@ -36,7 +36,7 @@ s.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(o =>
 });
 
 // Everything needs a signed-in user unless an endpoint says AllowAnonymous.
-s.AddAuthorization(o=>o.FallbackPolicy = new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder()
+s.AddAuthorization(o => o.FallbackPolicy = new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder()
 .RequireAuthenticatedUser()
 .Build());
 
@@ -52,13 +52,20 @@ s.AddScoped<ITool, CalculateLeaveDaysTool>();
 s.AddScoped<ITool, GetMyLeaveRequestsTool>();
 s.AddScoped<ToolRegistry>();
 s.AddScoped<AgentLoop>();
-s.AddScoped<ChatService>();
+
+var root = builder.Environment.ContentRootPath;
+var agentFiles = Path.Combine(root, "AgentFiles");
+s.AddSingleton(new PromptFiles(Path.Combine(agentFiles, "prompts")));
+s.AddSingleton(new SkillCatalog(Path.Combine(agentFiles, "skills")));
+s.AddSingleton(new MemoryFiles(Path.Combine(agentFiles, "memory")));
+s.AddSingleton<ISessionStore>(new JsonlSessionStore(Path.Combine(root, "sessions")));
+s.AddSingleton<ContextBuilder>();
 
 
 var app = builder.Build();
 
 // Create the database and the demo data on first run
-using(var scop = app.Services.CreateScope())
+using (var scop = app.Services.CreateScope())
 {
     var db = scop.ServiceProvider.GetRequiredService<HrDbContext>();
     await db.Database.EnsureCreatedAsync();

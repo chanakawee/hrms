@@ -10,13 +10,17 @@ interface Msg {
     tools?: string[]
 }
 
+const newSessionId = ()=> crypto.randomUUID? crypto.randomUUID():
+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
+
+
 export default function Chat() {
     const { user, logout } = useAuth();
     const [messages, setMessage] = useState<Msg[]>([{ id: 0, from: 'bot', text: 'Hi, Try: who am i' }]);
     const [input, setInput] = useState('who am i');
     const [busy, setBusy] = useState(false);
     const nextId = useRef(1);
-
+    const sessionId = useRef(newSessionId());
 
 
     const add = (from: Msg['from'], text: string) => {
@@ -27,6 +31,12 @@ export default function Chat() {
 
     const replace = (id: number, patch: Partial<Msg>) =>
         setMessage((list) => list.map((m) => (m.id === id ? { ...m, ...patch } : m)));
+
+    function newChat(){
+        if(busy) return;
+        sessionId.current = newSessionId();
+        setMessage([{ id: nextId.current++, from: 'bot', text:'New chat started. What would you like to know?'}]);
+    }
 
     async function ask(e: FormEvent) {
         e.preventDefault();
@@ -48,7 +58,7 @@ export default function Chat() {
             }>
                 ('/chat', {
                     method: 'POST',
-                    json: { message: text },
+                    json: { sessionId: sessionId.current, message: text },
                     signal: controller.signal
                 });
             replace(replyId, { text: res.answer || '(No answer)', provider: res.provider, tools: res.tools });
@@ -70,6 +80,8 @@ export default function Chat() {
                 <h1>HR assistant</h1>
                 <span>{user?.fullName} · {user?.role}</span>
                 <button onClick={logout}>Sign out</button>
+
+                <button onClick={newChat} disabled={busy}>New chat</button>
             </header>
 
             <div className="log" aria-live="polite">

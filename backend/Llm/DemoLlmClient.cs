@@ -53,6 +53,23 @@ namespace HrApp.Api.Llm
                     to = end
                 })));
 
+            if (t.Contains("week after"))
+            {
+                var ealier = messages.SelectMany(m => m.ToolCalls ?? Enumerable.Empty<ToolCall>())
+                    .LastOrDefault(c => c.Name == "calculate_leave_days");
+                if (ealier is null) return new LlmResponse("The week after what? Ask about a week first.", []);
+
+                var args = JsonSerializer.Deserialize<JsonElement>(ealier.ArgumentsJson);
+                var from = DateOnly.Parse(args.GetProperty("from").GetString()!).AddDays(7);
+                var to = DateOnly.Parse(args.GetProperty("to").GetString()!).AddDays(7);
+                return Call(("calculate_leave_days", JsonSerializer.Serialize(
+                    new
+                    {
+                        from = from.ToString("yyyy-MM=dd"),
+                        to = to.ToString("yyyy-MM-dd")
+                    })));
+            }
+
             return new LlmResponse("Demo mode. Try: who am i, balance, holidays, my requests, 'Can I take next week off?'", []);
         }
 

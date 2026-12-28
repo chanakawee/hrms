@@ -1,9 +1,7 @@
 ﻿using HrApp.Api.Agent;
-using HrApp.Api.Auth;
 using HrApp.Api.Data;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.IdentityModel.Tokens;
 using static HrApp.Api.Auth.TokenService;
 
 
@@ -54,5 +52,21 @@ namespace HrApp.Tests
             return db;
 
         }
+    }
+
+    public class InMemorySessionStore : ISessionStore
+    {
+        private readonly Dictionary<string, List<ChatMessage>> _data = new();
+
+        public Task AppendAsync(string sessionId, ChatMessage message)
+        {
+            if (!_data.TryGetValue(sessionId, out var list))
+                _data[sessionId] = list = new();
+            list.Add(message);
+            return Task.CompletedTask;
+        }
+
+        public Task<List<ChatMessage>> LoadAsync(string sessionId) =>
+            Task.FromResult(_data.TryGetValue(sessionId, out var list)? list.ToList(): new List<ChatMessage>());
     }
 }

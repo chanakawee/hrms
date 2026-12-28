@@ -5,19 +5,30 @@ namespace HrApp.Api.Agent
 {
     public record AgentResult(string Answer, IReadOnlyList<string> ToolsUsed);
 
-    public class AgentLoop(ILlmClient llm, ToolRegistry registry, ILogger<AgentLoop> log)
+    public class AgentLoop(ILlmClient llm, ToolRegistry registry, ISessionStore store, ILogger<AgentLoop> log)
     {
         private const int MaxSteps = 10;
-        public async Task<AgentResult> RunAsync(List<ChatMessage> messages, CurrentUser user, CancellationToken ct)
+        public async Task<AgentResult> RunAsync(List<ChatMessage> messages, CurrentUser user, string sessionId ,CancellationToken ct)
         {
             var used = new List<String>();
+
+            async Task AddAsync(ChatMessage m)
+            {
+                messages.Add(m);
+                await store.AppendAsync(sessionId, m);
+            }
+
             for (var step = 1; step <= MaxSteps; step++)
             {
+                log.LogInformation("Round {Step}: about {Tokens} tokens in {Count} messages", 
+                    step, 
+                    messages.Sum(m => m.Content.Length) / 4, 
+                    messages.Count);
+                                
                 var reply = await llm.CompleteAsync(messages, registry.Definitions, ct);
 
-                // Keep the assistant turn: most LLM APIs need it before the tool results.
-                messages.Add(new ChatMessage(ChatRole.Assistant, reply.Text ?? "",
-                    ToolCalls: reply.ToolCalls.Count > 0 ? reply.ToolCalls : null));
+                await AddAsync(new ChatMessage(ChatRole.Assistant, reply.Text ?? "",
+                    ToolCalls: reply.ToolCalls.Count > 0 ? reply.ToolCalls : null));                
 
                 if (reply.ToolCalls.Count == 0)
                     return new AgentResult(reply.Text ?? "", used); //no tool required, the final answer
@@ -26,7 +37,7 @@ namespace HrApp.Api.Agent
                 {
                     used.Add(call.Name);
                     var result = await RunToolAsync(call, user, ct);
-                    messages.Add(new ChatMessage(ChatRole.Tool, result, ToolCallId: call.Id));
+                    await AddAsync(new ChatMessage(ChatRole.Tool, result, ToolCallId: call.Id));
                 }
             }
             return new AgentResult("Sorry, I could not finish this request. Please try again", used);

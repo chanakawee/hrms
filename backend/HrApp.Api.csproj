@@ -23,4 +23,8 @@
 		<Using Include="Microsoft.Extensions.Options" />
 	</ItemGroup>
 
+	<ItemGroup>
+		<Content Include="AgentFiles\**\*" CopyToOutputDirectory="PreserveNewest" />
+	</ItemGroup>
+
 </Project>
