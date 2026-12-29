@@ -17,7 +17,7 @@ namespace HrApp.Api.Agent
 
         public const string EmptySchema = """{"type":"object","properties":{}}""";
         public const string DateRangeSchema = """{"type":"object","properties":{"from":{"type":"string","format":"date"},"to":{"type":"string","format":"date"}},"required":["from","to"]}""";
-
+        public const string RequestIdSchema = """{"type":"object","properties":{"requestId":{"type":"integer"}},"required":["requestId"]}""";
         public static T Parse<T>(string json) =>
             JsonSerializer.Deserialize<T>(json, Json) ?? throw new ArgumentException("Invalid tool arguments");
     }
@@ -66,7 +66,7 @@ namespace HrApp.Api.Agent
 
         public async Task<string> ExecuteAsync(string argsJson, CurrentUser user, CancellationToken ct)
         {
-            var a= ToolArgs.Parse<Args>(argsJson);
+            var a = ToolArgs.Parse<Args>(argsJson);
             var days = await leaveService.CountWorkingDaysAsync(a.From, a.To, ct);
             var holidays = (await db.Holidays.Where(h => h.Date >= a.From && h.Date <= a.To).ToListAsync(ct))
                 .Select(h => $"{h.Date:yyyy-MM-dd} {h.Name}").ToList();
@@ -85,7 +85,7 @@ namespace HrApp.Api.Agent
 
         public async Task<string> ExecuteAsync(string argsJson, CurrentUser user, CancellationToken ct)
         {
-            var rows = (await leave.Mine(user).OrderByDescending(r => r.From).Take(20).ToListAsync(ct))
+            var rows = (await leave.Query(user, "mine").OrderByDescending(r => r.From).Take(20).ToListAsync(ct))
                 .Select(r => new
                 {
                     r.Id,
@@ -95,7 +95,82 @@ namespace HrApp.Api.Agent
                     r.Days,
                     Status = r.Status.ToString()
                 }).ToList();
-            return rows.Count == 0? "No leave requests.": JsonSerializer.Serialize(rows);
+            return rows.Count == 0 ? "No leave requests." : JsonSerializer.Serialize(rows);
+        }
+    }
+
+    public class SubmitLeaveRequestTool(LeaveService leave) : ITool
+    {
+        private record Args(string LeaveType, DateOnly From, DateOnly To, string? Reason);
+        public ToolDefinition Definition => new("submit_leave_request",
+        "Submit a leave request for the signed-in employee. Dates are yyyy-MM-dd. " +
+        "Call calculate_leave_days first and confirm the days with the user.",
+        """
+        {"type":"object","properties":{
+          "leaveType":{"type":"string","enum":["Annual","Sick","Casual"]},
+          "from":{"type":"string","format":"date"},
+          "to":{"type":"string","format":"date"},
+          "reason":{"type":"string"}},
+         "required":["leaveType","from","to"]}
+        """);
+
+        public async Task<string> ExecuteAsync(string argsJson, CurrentUser user, CancellationToken ct)
+        {
+            var a = ToolArgs.Parse<Args>(argsJson);
+            var (ok, message, req) = await leave.SubmitAsync(user, a.LeaveType, a.From, a.To, a.Reason, ct);
+            return ok ? $"Submitted. Request id {req!.Id}, {req.Days} working days, status Pending." : $"Rejected: {message}";
+        }       
+
+    }
+    public class CancelLeaveRequestTool(LeaveService leave) : ITool
+    {
+        private record Args(int RequestId);
+        public ToolDefinition Definition => new("cancel_leave_request",
+    "Cancel one of the signed-in employee's own pending leave requests by id.", ToolArgs.RequestIdSchema);
+
+        public async Task<string> ExecuteAsync(string argsJson, CurrentUser user, CancellationToken ct)
+        {
+            var a = ToolArgs.Parse<Args>(argsJson);
+            var (_, message) = await leave.CancelAsync(user, a.RequestId, ct);
+            return message;
+        }
+    }
+
+    public class ListTeamPendingRequestsTool(LeaveService leave) : ITool
+    {
+        public ToolDefinition Definition => new("list_team_pending_requests",
+    "List pending leave requests the signed-in manager can decide (their team; HR sees everyone).", ToolArgs.EmptySchema);
+
+        public async Task<string> ExecuteAsync(string argsJson, CurrentUser user, CancellationToken ct)
+        {
+            var q = leave.Query(user, user.IsHr ? "all": "team")
+                .Where(r => r.Status == RequestStatus.Pending && r.EmployeeId != user.Id);
+            var rows = (await q.OrderBy(r => r.From).Take(20).ToListAsync(ct)).Select(r => new
+            {
+                r.Id,
+                Employee = r.Employee?.FullName,
+                r.LeaveType,
+                From = r.From.ToString("yyyy-MM-dd"),
+                To = r.To.ToString("yyyy-MM-dd"),
+                r.Days,
+                r.Reason
+            }).ToList();
+            return rows.Count == 0 ? "No pending requests." : JsonSerializer.Serialize(rows);
+        }
+    }
+
+    public class ApproveLeaveRequestTool(LeaveService leave) : ITool
+    {
+        private record Args(int RequestId, bool Approve);
+        public ToolDefinition Definition => new("approve_leave_request",
+    "Approve or reject a pending leave request the signed-in manager is allowed to decide.",
+    """{"type":"object","properties":{"requestId":{"type":"integer"},"approve":{"type":"boolean"}},"required":["requestId","approve"]}""");
+
+        public async Task<string> ExecuteAsync(string argsJson, CurrentUser user, CancellationToken ct)
+        {
+            var a = ToolArgs.Parse<Args>(argsJson);
+            var (_, message) = await leave.DecideAsync(user, a.RequestId, a.Approve, null, ct);
+            return message;
         }
     }
 }

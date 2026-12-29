@@ -1,5 +1,6 @@
 ﻿using HrApp.Api.Agent;
 using HrApp.Api.Data;
+using HrApp.Api.Services;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using static HrApp.Api.Auth.TokenService;
@@ -52,6 +53,17 @@ namespace HrApp.Tests
             return db;
 
         }
+        public static async Task<CurrentUser> UserAsync(HrDbContext db, string email)
+        {
+            var e = await db.Employees.FirstAsync(x => x.Email == email);
+            return new CurrentUser(e.Id, e.FullName, e.Role);
+        }
+
+        public static DateOnly FutureMonday()
+        {
+            var d = Clock.Today.AddDays(21);
+            return d.AddDays((8 - (int)d.DayOfWeek) % 7);
+        }
     }
 
     public class InMemorySessionStore : ISessionStore
@@ -67,6 +79,11 @@ namespace HrApp.Tests
         }
 
         public Task<List<ChatMessage>> LoadAsync(string sessionId) =>
-            Task.FromResult(_data.TryGetValue(sessionId, out var list)? list.ToList(): new List<ChatMessage>());
+            Task.FromResult(_data.TryGetValue(sessionId, out var list) ? list.ToList() : new List<ChatMessage>());
+    }
+    public class AlwaysAnswerApproval(bool answer = true) : IApprovalService
+    {
+        public Task<bool> AskAsync(string toolName, string argsJson, CurrentUser user, CancellationToken ct) =>
+            Task.FromResult(answer);
     }
 }

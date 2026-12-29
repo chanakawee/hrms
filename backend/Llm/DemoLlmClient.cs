@@ -70,6 +70,18 @@ namespace HrApp.Api.Llm
                     })));
             }
 
+            if (t.Contains("submit") || t.Contains("yes"))
+                return Call(("submit_leave_request", JsonSerializer.Serialize(new
+                {
+                    leaveType = "Annual",
+                    from = start,
+                    to = end,
+                    reason = "Demo request"
+                })));
+
+            if (t.Contains("pending")) return Call(("list_team_pending_requests", "{}"));
+            if(t.Contains("approve")) return Call(("approve_leave_request", """{"requestId":2,"approve":true}"""));
+
             return new LlmResponse("Demo mode. Try: who am i, balance, holidays, my requests, 'Can I take next week off?'", []);
         }
 

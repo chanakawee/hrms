@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api } from '../api/client';
 import { useAuth } from "../auth/AuthContext";
 
@@ -9,9 +9,16 @@ interface Msg {
     provider?: string,
     tools?: string[]
 }
+interface PendingApproval {
+    id: string,
+    action: string
+}
 
-const newSessionId = ()=> crypto.randomUUID? crypto.randomUUID():
-Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
+
+const newSessionId = () => crypto.randomUUID ? crypto.randomUUID() :
+    Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
+
+
 
 
 export default function Chat() {
@@ -21,7 +28,7 @@ export default function Chat() {
     const [busy, setBusy] = useState(false);
     const nextId = useRef(1);
     const sessionId = useRef(newSessionId());
-
+    const [approvals, setApprovals] = useState<PendingApproval[]>([]);
 
     const add = (from: Msg['from'], text: string) => {
         const id = nextId.current++;
@@ -32,11 +39,29 @@ export default function Chat() {
     const replace = (id: number, patch: Partial<Msg>) =>
         setMessage((list) => list.map((m) => (m.id === id ? { ...m, ...patch } : m)));
 
-    function newChat(){
-        if(busy) return;
+    function newChat() {
+        if (busy) return;
         sessionId.current = newSessionId();
-        setMessage([{ id: nextId.current++, from: 'bot', text:'New chat started. What would you like to know?'}]);
+        setMessage([{ id: nextId.current++, from: 'bot', text: 'New chat started. What would you like to know?' }]);
     }
+
+    useEffect(() => {
+        if (!busy) return;
+        const timer = setInterval(() => {
+            api<PendingApproval[]>('/approvals/pending').then(setApprovals).catch(() => { });
+        }, 1000);
+        return () => clearInterval(timer);
+    }, [busy]);
+
+    async function decide(id: string, approved: boolean) {
+        try {
+            await api('/approvals/' + id, { method: 'POST', json: { approved } });
+            setApprovals((list) => list.filter((a) => a.id !== id));
+        } catch (err) {
+            add('error', (err as Error).message);
+        }
+    }
+
 
     async function ask(e: FormEvent) {
         e.preventDefault();
@@ -71,6 +96,7 @@ export default function Chat() {
         } finally {
             clearTimeout(timer);
             setBusy(false);
+            setApprovals([]);
         }
 
     }
@@ -93,6 +119,16 @@ export default function Chat() {
                                 Answered by {m.provider}{m.tools && m.tools.length > 0 ? ` · used ${m.tools.join(', ')}` : ''}
                             </small>}
                     </div>  // plain text, never HTML
+                ))}
+                {approvals.map((a) => (
+                    <div key={a.id} className="approval">
+                        <strong>The assistant wants to do this. Allow it?</strong>
+                        <code>{a.action}</code>
+                        <div>
+                            <button onClick={() => decide(a.id, true)}>Approve</button>
+                            <button onClick={() => decide(a.id, false)}>Reject</button>
+                        </div>
+                    </div>
                 ))}
             </div>
 

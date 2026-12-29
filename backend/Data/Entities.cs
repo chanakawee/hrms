@@ -54,7 +54,7 @@
         public string Reason { get; set; } = "";
         public RequestStatus Status { get; set; } = RequestStatus.Pending;
         public int? DecidedById { get; set; }
-        public int? DecisionComment { get; set; }
+        public string? DecisionComment { get; set; }
         public DateTime CreatedAt { get; set; }
     }
 }

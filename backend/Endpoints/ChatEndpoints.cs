@@ -6,6 +6,7 @@ using static HrApp.Api.Auth.TokenService;
 namespace HrApp.Api.Endpoints
 {
     public record ChatRequest(string? SessionId, string? Message);
+    public record ApprovalDecision(bool Approved);
     public static class ChatEndpoints
     {
         public static void MapChat(this WebApplication app)
@@ -44,6 +45,12 @@ namespace HrApp.Api.Endpoints
                     return Results.Json(new { error = "The AI provider took long to answer. " }, statusCode: 504);
                 }
             });
+
+            app.MapGet("/api/approvals/pending", (ClaimsPrincipal principal, ApiApprovalService approvals) =>
+            Results.Ok(approvals.PendingFor(CurrentUser.From(principal).Id)));
+
+            app.MapPost("/api/approvals/{id}", (string id, ApprovalDecision d, ClaimsPrincipal principle, ApiApprovalService approvals)=>
+            approvals.Resolve(id, CurrentUser.From(principle).Id, d.Approved)? Results.Ok(): Results.NotFound());
         }
     }
 }

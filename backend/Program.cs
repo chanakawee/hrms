@@ -18,7 +18,8 @@ if (jwt.Key.Length < 32)
 s.Configure<JwtOptions>(builder.Configuration.GetSection("Jwt"));
 s.AddSingleton<TokenService>();
 
-s.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(o =>
+s.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(o =>
 {
     o.MapInboundClaims = false; // keep the short claim names: sub, role, name
     o.TokenValidationParameters = new TokenValidationParameters
@@ -33,23 +34,49 @@ s.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(o =>
         RoleClaimType = "role",
         NameClaimType = "name"
     };
+    o.Events = new JwtBearerEvents
+    {
+        OnTokenValidated = async ctx =>
+        {
+            var db = ctx.HttpContext.RequestServices.GetRequiredService<HrDbContext>();
+            var principle = ctx.Principal;
+            var id = int.Parse(principle.FindFirstValue("sub") ?? "0");
+            var current = await db.Employees.AsNoTracking().Where(e => e.Id == id)
+            .Select(e => new { e.IsActive, e.Role }).FirstOrDefaultAsync();
+
+            if (current is null || !current.IsActive || current.Role.ToString() != principle.FindFirstValue("role"))
+                ctx.Fail("This token is no longer valid. Please sign in again");
+
+        }
+    };
 });
 
-// Everything needs a signed-in user unless an endpoint says AllowAnonymous.
-s.AddAuthorization(o => o.FallbackPolicy = new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder()
-.RequireAuthenticatedUser()
-.Build());
+
+s.AddAuthorization(o=> {
+    o.AddPolicy("HrOnly", p => p.RequireRole("Hr"));
+    o.AddPolicy("ManagerOrHr", p => p.RequireRole("Manager", "Hr"));
+    // Everything needs a signed-in user unless an endpoint says AllowAnonymous.
+    o.FallbackPolicy = new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder()
+    .RequireAuthenticatedUser().Build();
+});
 
 // The assistant: a demo model and one call per question
 builder.AddLlm();   // Demo, Nvidia, Groq or Gemini, chosen in appsettings.json
 
 s.AddScoped<LeaveService>();
+s.AddScoped<AccessService>();
 
 // Tools: everything that touches the database is scoped (one instance per request)
 s.AddScoped<ITool, GetLeaveBalanceTool>();
 s.AddScoped<ITool, GetHolidaysTool>();
 s.AddScoped<ITool, CalculateLeaveDaysTool>();
 s.AddScoped<ITool, GetMyLeaveRequestsTool>();
+
+s.AddScoped<ITool, SubmitLeaveRequestTool>();
+s.AddScoped<ITool, CancelLeaveRequestTool>();
+s.AddScoped<ITool, ListTeamPendingRequestsTool>();
+s.AddScoped<ITool, ApproveLeaveRequestTool>();
+
 s.AddScoped<ToolRegistry>();
 s.AddScoped<AgentLoop>();
 
@@ -60,6 +87,11 @@ s.AddSingleton(new SkillCatalog(Path.Combine(agentFiles, "skills")));
 s.AddSingleton(new MemoryFiles(Path.Combine(agentFiles, "memory")));
 s.AddSingleton<ISessionStore>(new JsonlSessionStore(Path.Combine(root, "sessions")));
 s.AddSingleton<ContextBuilder>();
+s.AddSingleton<IPermissionPolicy, HrPermissionPolicy>();
+s.AddSingleton<ApiApprovalService>();
+s.AddSingleton<IApprovalService>(sp => sp.GetRequiredService<ApiApprovalService>());
+
+
 
 
 var app = builder.Build();
@@ -80,6 +112,7 @@ app.UseAuthorization();
 app.MapAuth();
 app.MapLeave();
 app.MapChat();
+app.MapEmployees();
 
 app.MapGet("/", () => "Hello World!");
 app.MapFallback("/api/{**rest}", () => Results.NotFound(new { error = "Not found." })).AllowAnonymous();

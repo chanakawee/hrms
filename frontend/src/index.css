@@ -128,3 +128,7 @@ button:disabled { opacity: 0.5; cursor: default; }
 .chat-page form input { flex: 1; }
 
 .source { display: block; margin-top: 4px; font-size: 11px; color: #7d746a; }
+
+.approval { border: 2px solid #d98a3d; background: #fff; border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.approval code { background: #f3f0ea; padding: 6px 8px; border-radius: 8px; font-size: 12px; word-break: break-all; }
+.approval div { display: flex; gap: 8px; }
