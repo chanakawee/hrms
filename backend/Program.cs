@@ -60,28 +60,13 @@ s.AddAuthorization(o=> {
     .RequireAuthenticatedUser().Build();
 });
 
+var root = builder.Environment.ContentRootPath;
+var agentFiles = Path.Combine(root, "AgentFiles");
+
 // The assistant: a demo model and one call per question
 builder.AddLlm();   // Demo, Nvidia, Groq or Gemini, chosen in appsettings.json
 
-s.AddScoped<LeaveService>();
-s.AddScoped<AccessService>();
 
-// Tools: everything that touches the database is scoped (one instance per request)
-s.AddScoped<ITool, GetLeaveBalanceTool>();
-s.AddScoped<ITool, GetHolidaysTool>();
-s.AddScoped<ITool, CalculateLeaveDaysTool>();
-s.AddScoped<ITool, GetMyLeaveRequestsTool>();
-
-s.AddScoped<ITool, SubmitLeaveRequestTool>();
-s.AddScoped<ITool, CancelLeaveRequestTool>();
-s.AddScoped<ITool, ListTeamPendingRequestsTool>();
-s.AddScoped<ITool, ApproveLeaveRequestTool>();
-
-s.AddScoped<ToolRegistry>();
-s.AddScoped<AgentLoop>();
-
-var root = builder.Environment.ContentRootPath;
-var agentFiles = Path.Combine(root, "AgentFiles");
 s.AddSingleton(new PromptFiles(Path.Combine(agentFiles, "prompts")));
 s.AddSingleton(new SkillCatalog(Path.Combine(agentFiles, "skills")));
 s.AddSingleton(new MemoryFiles(Path.Combine(agentFiles, "memory")));
@@ -90,8 +75,23 @@ s.AddSingleton<ContextBuilder>();
 s.AddSingleton<IPermissionPolicy, HrPermissionPolicy>();
 s.AddSingleton<ApiApprovalService>();
 s.AddSingleton<IApprovalService>(sp => sp.GetRequiredService<ApiApprovalService>());
+s.AddSingleton(new PolicyDocs(Path.Combine(agentFiles, "skills", "leave-policy.md")));
 
+// Tools: everything that touches the database is scoped (one instance per request)
+s.AddScoped<ToolRegistry>();
+s.AddScoped<AgentLoop>();
+s.AddScoped<LeaveService>();
+s.AddScoped<AccessService>();
 
+s.AddScoped<ITool, GetLeaveBalanceTool>();
+s.AddScoped<ITool, GetHolidaysTool>();
+s.AddScoped<ITool, CalculateLeaveDaysTool>();
+s.AddScoped<ITool, GetMyLeaveRequestsTool>();
+s.AddScoped<ITool, SubmitLeaveRequestTool>();
+s.AddScoped<ITool, CancelLeaveRequestTool>();
+s.AddScoped<ITool, ListTeamPendingRequestsTool>();
+s.AddScoped<ITool, ApproveLeaveRequestTool>();
+s.AddScoped<ITool, LeavePolicyAgentTool>();
 
 
 var app = builder.Build();

@@ -18,7 +18,17 @@ interface PendingApproval {
 const newSessionId = () => crypto.randomUUID ? crypto.randomUUID() :
     Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
 
-
+const toolLabels: Record<string, string> = {
+    check_leave_policy: 'policy agent',
+    get_leave_balance: 'balance',
+    calculate_leave_days: 'day count',
+    get_holidays: 'holidays',
+    get_my_leave_requests: 'my requests',
+    submit_leave_request: 'submit request',
+    cancel_leave_request: 'cancel request',
+    list_team_pending_requests: 'team requests',
+    approve_leave_request: 'approval',
+}
 
 
 export default function Chat() {
@@ -114,10 +124,12 @@ export default function Chat() {
                 {messages.map((m) => (
                     <div key={m.id} className={`bubble ${m.from}`}>
                         {m.text}
-                        {m.provider &&
+                        {m.provider && (
                             <small className="source">
-                                Answered by {m.provider}{m.tools && m.tools.length > 0 ? ` · used ${m.tools.join(', ')}` : ''}
-                            </small>}
+                                Answered by {m.provider}
+                                {m.tools && m.tools.length > 0 ? ` · used ${m.tools.map((t) => toolLabels[t] ?? t).join(', ')}` : ''}
+                            </small>
+                        )}
                     </div>  // plain text, never HTML
                 ))}
                 {approvals.map((a) => (

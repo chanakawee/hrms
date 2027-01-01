@@ -46,7 +46,8 @@ namespace HrApp.Api.Agent
 
         //}
 
-        private const int MaxSteps = 10;
+        // after: the default stays 10, and a caller can lower it
+        public int MaxSteps { get; init; } = 10;
         public async Task<AgentResult> RunAsync(List<ChatMessage> messages, CurrentUser user, string sessionId, CancellationToken ct)
         {
             var used = new List<String>();

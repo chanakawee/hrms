@@ -173,4 +173,38 @@ namespace HrApp.Api.Agent
             return message;
         }
     }
+
+    public class LeavePolicyAgentTool(ILlmClient llm, PolicyDocs docs, ILoggerFactory logs) : ITool
+    {
+        private record Args(string Question);
+
+        public ToolDefinition Definition => new("check_leave_policy",
+            "Ask the HR policy expert about leave rules such as carry-over, sick-leave certificates or notice periods. " +
+            "It does not read or change any employee data.",
+            """{"type":"object","properties":{"question":{"type":"string"}},"required":["question"]}""");
+
+        public async Task<string> ExecuteAsync(string argsJson, CurrentUser user, CancellationToken ct)
+        {
+            var question = ToolArgs.Parse<Args>(argsJson).Question;
+
+            // A second, separate loop: its own tools, its own context, and a smaller budget than the main agent.
+            var loop = new AgentLoop(llm,
+                new ToolRegistry([new ListPolicySectionsTool(docs), new ReadPolicySectionTool(docs)]),
+                new AllowAllPolicy(), new NoApproval(), new NullSessionStore(),
+                logs.CreateLogger<AgentLoop>())
+            { MaxSteps = 4 };
+
+            var messages = new List<ChatMessage>
+        {
+            new(ChatRole.System,
+                "You are an HR policy expert. Use list_policy_sections and read_policy_section to find the answer. " +
+                "Answer only from the policy. If the policy does not cover the question, say so. " +
+                "Keep the answer under three sentences."),
+            new(ChatRole.User, question)
+        };
+
+            var result = await loop.RunAsync(messages, user, "policy-agent", ct);
+            return result.Answer;
+        }
+    }
 }
