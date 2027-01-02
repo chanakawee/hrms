@@ -108,7 +108,7 @@ namespace HrApp.Tests
             var llm = new FakeLlmClient(Ask("submit_leave_request"), new LlmResponse("Okay, cancelled.", []));
             var messages = new List<ChatMessage> { new(ChatRole.User, "submit it") };
 
-            await Loop(llm, tool).RunAsync(messages, Chanaka, "s1", default);
+            await Loop(llm, new AlwaysAnswerApproval(false), tool).RunAsync(messages, Chanaka, "s1", default);
 
             Assert.Equal(0, tool.Calls);
             Assert.Equal("The user declined this action.", messages.First(m => m.Role == ChatRole.Tool).Content);

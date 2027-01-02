@@ -86,4 +86,18 @@ namespace HrApp.Tests
         public Task<bool> AskAsync(string toolName, string argsJson, CurrentUser user, CancellationToken ct) =>
             Task.FromResult(answer);
     }
+
+    public class RecordingLlm(params LlmResponse[] script) : ILlmClient
+    {
+        private readonly Queue<LlmResponse> _script = new(script);
+        public List<IReadOnlyList<ChatMessage>> Calls { get; } = [];
+        public List<string[]> ToolNames { get; } = [];
+        public Task<LlmResponse> CompleteAsync(
+            IReadOnlyList<ChatMessage> messages, IReadOnlyList<ToolDefinition> tools, CancellationToken ct)
+        {
+            Calls.Add(messages.ToList());
+            ToolNames.Add(tools.Select(t => t.Name).ToArray());
+            return Task.FromResult(_script.Dequeue());
+        }
+    }
 }

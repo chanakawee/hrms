@@ -11,8 +11,16 @@ namespace HrApp.Api.Llm
             IReadOnlyList<ToolDefinition> tools,
             CancellationToken ct)
         {
+            // The policy subagent has tools now. Recognise it by its prompt, and play its part.
+            var system = messages.First(m => m.Role == ChatRole.System).Content;
+            if (system.StartsWith("You are an HR policy expert"))
+                return Task.FromResult(messages[^1].Role == ChatRole.Tool
+                    ? new LlmResponse("From the policy: " + messages[^1].Content, [])
+                    : Call(("read_policy_section", """{"section":"Annual leave"}""")));
+
             if (tools.Count == 0)
                 return Task.FromResult(new LlmResponse("Each employee gets 14 annual days a year, and up to 5 unused days carry over.", []));
+
             var last = messages[^1];
             return Task.FromResult(last.Role == ChatRole.Tool ? Summarize(messages) : Decide(last.Content, messages));
         }
@@ -34,13 +42,7 @@ namespace HrApp.Api.Llm
                 var systemMsg = messages.First(m => m.Role == ChatRole.System).Content;
                 return new LlmResponse("You are " + systemMsg.Split('\n').Last().Replace("Signed-in user: ", "") + ".", []);
             }
-
-            // The policy subagent has tools now. Recognise it by its prompt, and play its part.
-            var system = messages.First(m => m.Role == ChatRole.System).Content;
-            if (system.StartsWith("You are an HR policy expert"))
-                return Task.FromResult(messages[^1].Role == ChatRole.Tool
-                    ? new LlmResponse("From the policy: " + messages[^1].Content, [])
-                    : Call(("read_policy_section", """{"section":"Annual leave"}""")));
+            
 
             if (t.Contains("policy") || t.Contains("carry")||t.Contains("certificate"))
                 return Call(("check_leave_policy", JsonSerializer.Serialize(new {question = text})));

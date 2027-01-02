@@ -15,7 +15,7 @@ namespace HrApp.Api.Agent
             if (tool is null) return $"Unknown tool: {call.Name}";
             var decision = policy.Decide(call.Name, user);
             if (decision == Permission.Deny)
-                return "Not allowed: this user cannot use this action";
+                return "Not allowed: this user cannot use this action.";
             if (decision == Permission.Ask && !await approval.AskAsync(call.Name, call.ArgumentsJson, user, ct))
                 return "The user declined this action.";
 
